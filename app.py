@@ -4,7 +4,7 @@ import bcrypt
 from sqlalchemy import create_engine, text
 from transformers import pipeline
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
-
+import plotly.express as px
 st.set_page_config(page_title="MoodMentor", page_icon="🌿", layout="centered")
 
 st.title("🌿 MoodMentor")
@@ -754,3 +754,69 @@ if stress_history:
 
 else:
     st.info("No stress history available yet.")
+
+# ==============================
+# MILESTONE 4 - FINAL ANALYTICS
+# ==============================
+
+st.divider()
+st.header("📊 Milestone 4 - Analytics Dashboard")
+
+with engine.connect() as conn:
+    sentiment_rows = conn.execute(text("""
+        SELECT sentiment, COUNT(*) AS total
+        FROM app_logs
+        WHERE user_id = :uid
+        GROUP BY sentiment
+    """), {"uid": st.session_state.user_id}).fetchall()
+
+    feedback_rows = conn.execute(text("""
+        SELECT feedback, COUNT(*) AS total
+        FROM app_recommendations r
+        JOIN app_logs l ON r.log_id = l.id
+        WHERE l.user_id = :uid
+        AND r.feedback IN ('accept', 'reject')
+        GROUP BY feedback
+    """), {"uid": st.session_state.user_id}).fetchall()
+
+col1, col2 = st.columns(2)
+
+with col1:
+    st.subheader("Sentiment Distribution")
+
+    if sentiment_rows:
+        sentiment_df = pd.DataFrame([
+            {"Sentiment": r.sentiment, "Count": r.total}
+            for r in sentiment_rows
+        ])
+
+        fig = px.pie(
+            sentiment_df,
+            names="Sentiment",
+            values="Count",
+            hole=0.5
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.info("No sentiment data available.")
+
+with col2:
+    st.subheader("Recommendation Feedback")
+
+    if feedback_rows:
+        feedback_df = pd.DataFrame([
+            {"Feedback": r.feedback.title(), "Count": r.total}
+            for r in feedback_rows
+        ])
+
+        fig = px.bar(
+            feedback_df,
+            x="Feedback",
+            y="Count",
+            text="Count"
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.info("No recommendation feedback available yet.")
